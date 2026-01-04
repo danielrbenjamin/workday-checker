@@ -1,0 +1,1 @@
+Based on [workday-checker by veen2718](https://github.com/veen2718/workday-checker/), but uses ntfy instead of pushbullet
