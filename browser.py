@@ -43,10 +43,61 @@ async def check_workday(do_head: bool) -> list[str]:
 
 
 async def loginTo(page: Page, context: BrowserContext) -> None:
+    """Login to Workday with better selector handling"""
     print("commencingLogin")
-    await page.fill("input[type=text]", WD_USER)
-    await page.fill("input[type=password]", WD_PW)
-    await page.click("button:has-text('Login')")
+    
+    # Try multiple selectors for username field
+    username_selectors = [
+        "input[type=text]",
+        "input[name='username']",
+        "input[name='user']",
+        "input[placeholder*='user' i]",
+        "input[id*='username' i]"
+    ]
+    
+    username_filled = False
+    for selector in username_selectors:
+        try:
+            locator = page.locator(selector).first
+            if await locator.is_visible(timeout=3000):
+                await locator.fill(WD_USER)
+                print(f"Filled username using selector: {selector}")
+                username_filled = True
+                break
+        except:
+            continue
+    
+    if not username_filled:
+        raise TimeoutError(f"Could not find username input field. Tried selectors: {username_selectors}")
+    
+    # Try multiple selectors for password field
+    password_selectors = [
+        "input[type=password]",
+        "input[name='password']",
+        "input[name='pwd']",
+        "input[placeholder*='password' i]",
+        "input[id*='password' i]"
+    ]
+    
+    password_filled = False
+    for selector in password_selectors:
+        try:
+            locator = page.locator(selector).first
+            if await locator.is_visible(timeout=3000):
+                await locator.fill(WD_PW)
+                print(f"Filled password using selector: {selector}")
+                password_filled = True
+                break
+        except:
+            continue
+    
+    if not password_filled:
+        raise TimeoutError(f"Could not find password input field. Tried selectors: {password_selectors}")
+    
+    # Click login button
+    login_button = page.get_by_role("button", name="Login").or_(page.locator("button:has-text('Login')"))
+    await login_button.click()
+    print("Clicked login button")
 
     await page.wait_for_url("**/home.htmld", timeout=60_000)
 
@@ -130,8 +181,31 @@ async def initialize_workday(page: Page, context: BrowserContext, browser: Brows
         time.sleep(0.2)
     elif text_task in done:
         return None
+    else:
+        # Timeout - debug what's on the page
+        print("WARNING: Could not detect login state or student button")
+        print(f"Current URL: {page.url}")
+        try:
+            page_title = await page.title()
+            print(f"Page title: {page_title}")
+        except:
+            pass
+        
+        # Try to find any input fields for debugging
+        input_fields = await page.query_selector_all("input")
+        print(f"Found {len(input_fields)} input fields on page")
+        
+        # Check if we're still on login page by looking for common login elements
+        username_input = page.locator("input[name='username'], input[name='user'], input[placeholder*='user' i]").first
+        if await username_input.is_visible():
+            print("Found username-like input field")
+            needs_login = True
+        else:
+            print("Could not determine if login is needed - assuming already logged in")
+            needs_login = False
 
     if needs_login:
+        print("Attempting login...")
         await loginTo(page, context)
 
 
